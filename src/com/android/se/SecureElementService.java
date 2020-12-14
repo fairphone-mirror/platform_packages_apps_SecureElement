@@ -19,6 +19,27 @@
 /*
  * Contributed by: Giesecke & Devrient GmbH.
  */
+ /* MODIFIED-BEGIN by zhangjie, 2020-12-14,BUG-10277814*/
+ /******************************************************************************
+ *
+ *  The original Work has been changed by NXP.
+ *
+ *  Licensed under the Apache License, Version 2.0 (the "License");
+ *  you may not use this file except in compliance with the License.
+ *  You may obtain a copy of the License at
+ *
+ *  http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *  Unless required by applicable law or agreed to in writing, software
+ *  distributed under the License is distributed on an "AS IS" BASIS,
+ *  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  See the License for the specific language governing permissions and
+ *  limitations under the License.
+ *
+ *  Copyright 2019 NXP
+ *
+ ******************************************************************************/
+ /* MODIFIED-END by zhangjie,BUG-10277814*/
 
 package com.android.se;
 
@@ -54,7 +75,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.NoSuchElementException;
-import android.telephony.TelephonyManager;
 
 /**
  * Underlying implementation for OMAPI SEService
@@ -97,8 +117,14 @@ public final class SecureElementService extends Service {
                     if (packageNames == null || packageNames.length == 0) {
                         throw new IllegalArgumentException("package names not specified");
                     }
-                    Terminal terminal = getTerminal(reader);
-                    return terminal.isNfcEventAllowed(getPackageManager(), aid, packageNames);
+                    /* MODIFIED-BEGIN by zhangjie, 2020-12-14,BUG-10277814*/
+                    try {
+                        Terminal terminal = getTerminal(reader);
+                        return terminal.isNfcEventAllowed(getPackageManager(), aid, packageNames);
+                    } catch (IllegalArgumentException e) {
+                        return null;
+                    }
+                    /* MODIFIED-END by zhangjie,BUG-10277814*/
                 }
 
                 @Override
@@ -146,6 +172,7 @@ public final class SecureElementService extends Service {
 
     @Override
     public void onCreate() {
+        super.onCreate(); // MODIFIED by zhangjie, 2020-12-14,BUG-10277814
         Log.i(mTag, Thread.currentThread().getName() + " onCreate");
         initialize();
         createTerminals();
@@ -157,6 +184,7 @@ public final class SecureElementService extends Service {
      * close all the channels.
      */
     public void onDestroy() {
+        super.onDestroy(); // MODIFIED by zhangjie, 2020-12-14,BUG-10277814
         Log.i(mTag, "onDestroy");
         for (Terminal terminal : mTerminals.values()) {
             terminal.closeChannels();
@@ -169,19 +197,12 @@ public final class SecureElementService extends Service {
 
     private void addTerminals(String terminalName) {
         int index = 1;
-        int uicc_count = 0;
         String name = null;
-        TelephonyManager mTelephonyManager;
-        mTelephonyManager = (TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE);
-        uicc_count = mTelephonyManager.getPhoneCount();
         if (terminalName.startsWith(SecureElementService.UICC_TERMINAL)) {
             index = mActiveSimCount + 1;
         }
         try {
             do {
-                if((terminalName.equals(UICC_TERMINAL)) && (index > uicc_count)) {
-                  break;
-                }
                 name = terminalName + Integer.toString(index);
                 Terminal terminal = new Terminal(name, this);
 
@@ -341,7 +362,11 @@ public final class SecureElementService extends Service {
             Log.i(mTag, "Open basic channel success. Channel: "
                     + channel.getChannelNumber());
 
-            mChannels.add(channel);
+            /* MODIFIED-BEGIN by zhangjie, 2020-12-14,BUG-10277814*/
+            synchronized (mLock) {
+                mChannels.add(channel);
+            }
+            /* MODIFIED-END by zhangjie,BUG-10277814*/
             return channel.new SecureElementChannel();
         }
 
@@ -381,7 +406,11 @@ public final class SecureElementService extends Service {
             Log.i(mTag, "openLogicalChannel() Success. Channel: "
                     + channel.getChannelNumber());
 
-            mChannels.add(channel);
+            /* MODIFIED-BEGIN by zhangjie, 2020-12-14,BUG-10277814*/
+            synchronized (mLock) {
+                mChannels.add(channel);
+            }
+            /* MODIFIED-END by zhangjie,BUG-10277814*/
             return channel.new SecureElementChannel();
         }
     }
