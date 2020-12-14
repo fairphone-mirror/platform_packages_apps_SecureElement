@@ -35,6 +35,7 @@
 package com.android.se.security.arf;
 
 import com.android.se.Terminal;
+import com.android.se.utility.ExecutorPoolCenter; // TCT-ROM-1.0 Added by binjian.tu on 2018/10/26
 import com.android.se.security.AccessRuleCache;
 import com.android.se.security.arf.pkcs15.PKCS15Handler;
 
@@ -56,16 +57,20 @@ public class ArfController {
     }
 
     /** Initializes the ARF Rules for the Secure Element */
-    public synchronized boolean initialize() throws IOException, MissingResourceException,
+    // BEGIN TCT-ROM-1.0 Modified by binjian.tu on 2018/10/26
+    public /*synchronized*/ boolean initialize() throws IOException, MissingResourceException,
             NoSuchElementException {
-        if (mSecureElement == null) {
-            mSecureElement = new SecureElement(this, mTerminal);
+        synchronized (ExecutorPoolCenter.getInstance().getLock()) {
+            if (mSecureElement == null) {
+                mSecureElement = new SecureElement(this, mTerminal);
+            }
+            if (mPkcs15Handler == null) {
+                mPkcs15Handler = new PKCS15Handler(mSecureElement);
+            }
+            return mPkcs15Handler.loadAccessControlRules(mTerminal.getName());
         }
-        if (mPkcs15Handler == null) {
-            mPkcs15Handler = new PKCS15Handler(mSecureElement);
-        }
-        return mPkcs15Handler.loadAccessControlRules(mTerminal.getName());
     }
+    // END TCT-ROM-1.0 Modified by binjian.tu on 2018/10/26
 
     public AccessRuleCache getAccessRuleCache() {
         return mAccessRuleCache;

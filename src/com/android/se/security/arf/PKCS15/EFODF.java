@@ -73,28 +73,50 @@ public class EFODF extends EF {
      * @return Path to "EF_DODF" from "DODF Tag" entry; <code>null</code> otherwise
      */
     private byte[] decodeDER(byte[] buffer) throws PKCS15Exception {
+        // BEGIN TCT-ROM-1.0 Modified by binjian.tu on 2018/10/26
+        Log.d(mTag, "EF ODF decodeDER buffer = " + ByteArrayConverter.byteArrayToHexString(buffer));
         DERParser der = new DERParser(buffer);
+        byte [] ret =null;
         while (!der.isEndofBuffer()) {
-            if (der.parseTLV() == (byte) 0xA5) { // CDF
+            /*if (der.parseTLV() == (byte) 0xA5) { // CDF
                 mCDFPath = der.parsePathAttributes();
                 Log.i(
-                        mTag,
+                        TAG,
                         "ODF content found mCDFPath :" + ByteArrayConverter.byteArrayToHexString(
                                 mCDFPath));
             } else {
                 der.skipTLVData();
             }
-        }
 
-        DERParser der2 = new DERParser(buffer);
-        while (!der2.isEndofBuffer()) {
-            if (der2.parseTLV() == (byte) 0xA7) { // DODF
-                return der2.parsePathAttributes();
-            } else {
-                der2.skipTLVData();
+            DERParser der2 = new DERParser(buffer);
+            while (!der2.isEndofBuffer()) {
+                if (der2.parseTLV() == (byte) 0xA7) { // DODF
+                    return der2.parsePathAttributes();
+                } else {
+                    der2.skipTLVData();
+                }
+            }
+            return null;*/
+
+            switch (der.parseTLV()) {
+                case (byte)0xA7: // DODF
+                  Log.d(mTag, "dodf_path found");
+                  ret = der.parsePathAttributes();
+                  Log.d(mTag, "dodf_path  = "+ ByteArrayConverter.byteArrayToHexString(ret));
+                break;
+                case (byte)0xA5: // CDF
+                  Log.d(mTag, "efcdf_path found");
+                  mCDFPath = der.parsePathAttributes();
+                  Log.d(TAG, "efcdf_path  = " + ByteArrayConverter.byteArrayToHexString(mCDFPath));
+                break;
+                default:
+                  Log.d(mTag, "odf decodeder != a5 a7 ");
+                  der.skipTLVData();
             }
         }
-        return null;
+        return ret;
+
+        // END TCT-ROM-1.0 Modified by binjian.tu on 2018/10/26
     }
 
     public byte[] getCDFPath() {
@@ -121,18 +143,21 @@ public class EFODF extends EF {
             path = EFODF_PATH;
         }
         // ---
-
+        // BEGIN TCT-ROM Modified by jianhao.zeng for XR7723623 on 2019/07/29
         if (selectFile(path) != APDU_SUCCESS) {
+            Log.e(mTag, "sleep for 1000 ms for another try...");
             // let's give it another try..
             try {
-                synchronized (this) {
+                /*synchronized (this) {
                     wait(1000);
-                }
+                }*/
+                Thread.sleep(1000);
             } catch (InterruptedException e) {
                 Log.e(mTag, "Interupted while waiting for EF_ODF : " + e);
             }
             if (selectFile(path) != APDU_SUCCESS) throw new PKCS15Exception("EF_ODF not found!!");
         }
+        // End TCT-ROM Modified by jianhao.zeng for XR7723623 on 2019/07/29
         return decodeDER(readBinary(0, Util.END));
     }
 }

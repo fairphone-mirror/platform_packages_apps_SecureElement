@@ -57,6 +57,7 @@ import java.security.AccessControlException;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.MissingResourceException;
+import com.android.se.utility.ExecutorPoolCenter; // TCT-ROM-1.0 Modified by binjian.tu on 2018/10/26
 import java.util.NoSuchElementException;
 
 /** Reads and Maintains the ARA access for the Secure Element */
@@ -99,41 +100,22 @@ public class AraController {
     public byte[] getAccessControlAid() {
         return mAccessControlAid;
     }
-
+    // BEGIN TCT-ROM-1.0 Modified by binjian.tu on 2018/10/26
     /**
      * Initialize the AraController, reads the refresh tag.
      * and fetch the access rules
      */
-    public synchronized void initialize() throws IOException, NoSuchElementException {
-        Channel channel = null;
-        byte[] aid = null;
-
-        // try to fetch access rules from ARA Aid list
-        for (String araAid : mAids) {
-            if (!TextUtils.isEmpty(araAid)) {
-                aid = ByteArrayConverter.hexStringToByteArray(araAid);
-            } else {
-                aid = null;
-            }
-            try {
-                channel = mTerminal.openLogicalChannelWithoutChannelAccess(aid);
-                if (channel == null) {
-                    throw new MissingResourceException("could not open channel", "", "");
-                }
-                mAccessControlAid = aid;
-                break;
-            } catch (NoSuchElementException e) {
-                Log.i(mTag, "applet:" + araAid + " is not accessible");
-                continue;
-            }
+    public /*synchronized*/ void initialize() throws IOException, NoSuchElementException {
+        synchronized (ExecutorPoolCenter.getInstance().getLock()) {
+            initializeLocked();
         }
+    }
 
-        // try to fetch access rules from ARA-M if all ARA in Aid list is not accessible
+
+    private void initializeLocked() throws IOException, NoSuchElementException {
+        Channel channel = mTerminal.openLogicalChannelWithoutChannelAccess(getAraMAid());
         if (channel == null) {
-            channel = mTerminal.openLogicalChannelWithoutChannelAccess(getAraMAid());
-            if (channel == null) {
-                throw new MissingResourceException("could not open channel", "", "");
-            }
+            throw new MissingResourceException("could not open channel", "", "");
         }
 
         // set access conditions to access ARA.
@@ -158,7 +140,7 @@ public class AraController {
             mAccessRuleCache.clearCache();
 
             Log.i(mTag, "Read ARs from ARA");
-            readAllAccessRules();
+            readAllAccessRulesLocked();
         } catch (IOException e) {
             // Some kind of communication problem happened while transmit() was executed.
             // IOError shall be notified to the client application in this case.
@@ -172,8 +154,8 @@ public class AraController {
             }
         }
     }
-
-    private void readAllAccessRules() throws AccessControlException, IOException {
+    private void readAllAccessRulesLocked() throws AccessControlException, IOException {
+    // END TCT-ROM-1.0 Modified by binjian.tu on 2018/10/26
         try {
             byte[] data = mApplet.readAllAccessRules();
             // no data returned, but no exception

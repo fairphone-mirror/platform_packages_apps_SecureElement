@@ -8,7 +8,8 @@
                  android:persistent="true"
                  android:directBootAware="true">
         <service android:name=".SecureElementService"
-                 android:visibleToInstantApps="true">
+                 android:visibleToInstantApps="true"
+                 android:exported="true">
             <intent-filter>
                 <action android:name="android.se.omapi.ISecureElementService"/>
             </intent-filter>
