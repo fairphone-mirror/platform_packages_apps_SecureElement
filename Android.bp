@@ -7,7 +7,7 @@ genrule {
 }
 
 android_app {
-    name: "SecureElement",
+    name: "AospSecureElement",
     srcs: [
         "src/**/*.java",
         ":statslog-secure-element-java-gen",
