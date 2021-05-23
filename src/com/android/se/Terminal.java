@@ -20,6 +20,27 @@
 /*
  * Contributed by: Giesecke & Devrient GmbH.
  */
+/* MODIFIED-BEGIN by zhangjie, 2020-12-14,BUG-10277814*/
+/******************************************************************************
+ *
+ *  The original Work has been changed by NXP Semiconductors.
+ *
+ *  Copyright 2018-2020 NXP Semiconductors
+ *
+ *  Licensed under the Apache License, Version 2.0 (the "License");
+ *  you may not use this file except in compliance with the License.
+ *  You may obtain a copy of the License at
+ *
+ *  http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *  Unless required by applicable law or agreed to in writing, software
+ *  distributed under the License is distributed on an "AS IS" BASIS,
+ *  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  See the License for the specific language governing permissions and
+ *  limitations under the License.
+ *
+ ******************************************************************************/
+ /* MODIFIED-END by zhangjie,BUG-10277814*/
 
 package com.android.se;
 
@@ -33,6 +54,7 @@ import android.hardware.secure_element.V1_0.LogicalChannelResponse;
 import android.hardware.secure_element.V1_0.SecureElementStatus;
 import android.os.Build;
 import android.os.Handler;
+import android.os.Binder; // MODIFIED by zhangjie, 2020-12-14,BUG-10277814
 import android.os.HwBinder;
 import android.os.Message;
 import android.os.RemoteException;
@@ -58,6 +80,34 @@ import java.util.Map;
 import java.util.MissingResourceException;
 import java.util.NoSuchElementException;
 
+/* MODIFIED-BEGIN by zhangjie, 2020-12-14,BUG-10277814*/
+import java.io.ByteArrayInputStream;
+import android.content.pm.PackageInfo;
+import android.content.pm.Signature;
+import java.security.MessageDigest;
+import java.security.cert.Certificate;
+import java.security.cert.CertificateFactory;
+import vendor.nxp.nxpese.V1_0.INxpEse;
+import vendor.nxp.nxpese.V1_0.INxpEse.Stub;
+
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.cert.CertificateException;
+import java.security.cert.CertificateEncodingException;
+import java.security.cert.CertificateFactory;
+import java.security.cert.X509Certificate;
+import android.app.Activity;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.PackageManager.NameNotFoundException;
+import android.content.pm.Signature;
+import android.os.Bundle;
+import android.util.Log;
+/* MODIFIED-END by zhangjie,BUG-10277814*/
+
+
 /**
  * Each Terminal represents a Secure Element.
  * Communicates to the SE via SecureElement HAL.
@@ -75,12 +125,22 @@ public class Terminal {
     private static final boolean DEBUG = Build.IS_DEBUGGABLE;
     private static final int GET_SERVICE_DELAY_MILLIS = 4 * 1000;
     private static final int EVENT_GET_HAL = 1;
+    /* MODIFIED-BEGIN by zhangjie, 2020-12-14,BUG-10277814*/
+    private static final long HAL_ESE_IOCTL_OMAPI_TRY_GET_ESE_SESSION = 0xB7;
+    private static final long HAL_ESE_IOCTL_OMAPI_RELEASE_ESE_SESSION = 0xB8;
+    /**
+     * Error code used with ServiceSpecificException.
+     * Thrown if RF is observed ON while opening connection to ESE over SPI.
+     */
+    private static final int NFC_IN_USE = 3;
 
     private final int mMaxGetHalRetryCount = 5;
     private int mGetHalRetryCount = 0;
 
     private ISecureElement mSEHal;
     private android.hardware.secure_element.V1_2.ISecureElement mSEHal12;
+    private INxpEse mNxpEseHal;
+    /* MODIFIED-END by zhangjie,BUG-10277814*/
 
     /** For each Terminal there will be one AccessController object. */
     private AccessControlEnforcer mAccessControlEnforcer;
@@ -157,8 +217,10 @@ public class Terminal {
                         SecureElementStatsLog.SE_STATE_CHANGED__STATE__CONNECTED,
                         reason,
                         mName);
-            }
-        }
+             /* MODIFIED-BEGIN by zhangjie, 2020-12-14,BUG-10277814*/
+             }
+         }
+         /* MODIFIED-END by zhangjie,BUG-10277814*/
     }
 
     class SecureElementDeathRecipient implements HwBinder.DeathRecipient {
@@ -172,6 +234,10 @@ public class Terminal {
                     mName);
             synchronized (mLock) {
                 mIsConnected = false;
+                /* MODIFIED-BEGIN by zhangjie, 2020-12-14,BUG-10277814*/
+                if(mName.equals("eSE1"))
+                    mNxpEseHal = null;
+                    /* MODIFIED-END by zhangjie,BUG-10277814*/
                 if (mAccessControlEnforcer != null) {
                     mAccessControlEnforcer.reset();
                 }
@@ -227,17 +293,15 @@ public class Terminal {
         android.hardware.secure_element.V1_1.ISecureElement mSEHal11 = null;
         synchronized (mLock) {
             try {
-                mSEHal = mSEHal11 = mSEHal12 =
-                        android.hardware.secure_element.V1_2.ISecureElement.getService(mName,
-                                                                                       retryOnFail);
+                /* MODIFIED-BEGIN by zhangjie, 2020-12-14,BUG-10277814*/
+                mSEHal = mSEHal11 = mSEHal12 = android.hardware.secure_element.V1_2.ISecureElement.getService(mName, retryOnFail);
             } catch (Exception e) {
                 Log.d(mTag, "SE Hal V1.2 is not supported");
             }
             if (mSEHal12 == null) {
                 try {
-                    mSEHal = mSEHal11 =
-                            android.hardware.secure_element.V1_1.ISecureElement.getService(mName,
-                                    retryOnFail);
+                    mSEHal = mSEHal11 = android.hardware.secure_element.V1_1.ISecureElement.getService(mName, retryOnFail);
+                    /* MODIFIED-END by zhangjie,BUG-10277814*/
                 } catch (Exception e) {
                     Log.d(mTag, "SE Hal V1.1 is not supported");
                 }
@@ -249,13 +313,29 @@ public class Terminal {
                     }
                 }
             }
-            if (mSEHal11 != null || mSEHal12 != null) {
-                mSEHal11.init_1_1(mHalCallback11);
+            /* MODIFIED-BEGIN by zhangjie, 2020-12-14,BUG-10277814*/
+            if (mSEHal11 != null) {
+              mSEHal11.init_1_1(mHalCallback11);
             } else {
-                mSEHal.init(mHalCallback);
+              mSEHal.init(mHalCallback);
             }
             mSEHal.linkToDeath(mDeathRecipient, 0);
+
+            if(mName.equals("eSE1")) {
+                if (mNxpEseHal == null) {
+                    try {
+                        mNxpEseHal = INxpEse.getService(true /* retry */);
+                    } catch(Exception e) {
+                        Log.e(mTag, "Error getting HAL for NxpEse");
+                    }
+                }
+                if (mNxpEseHal == null) {
+                    throw new NoSuchElementException("No HAL is provided for NxpEse");
+                }
+            }
+            /* MODIFIED-END by zhangjie,BUG-10277814*/
         }
+
         Log.i(mTag, mName + " was initialized");
         SecureElementStatsLog.write(
                 SecureElementStatsLog.SE_STATE_CHANGED,
@@ -319,11 +399,15 @@ public class Terminal {
     /**
      * Cleans up all the channels in use.
      */
-    public synchronized void closeChannels() {
-        Collection<Channel> col = mChannels.values();
-        Channel[] channelList = col.toArray(new Channel[col.size()]);
-        for (Channel channel : channelList) {
-            channel.close();
+    /* MODIFIED-BEGIN by zhangjie, 2020-12-14,BUG-10277814*/
+    public void closeChannels() {
+        synchronized (mLock) {
+            Collection<Channel> col = mChannels.values();
+            Channel[] channelList = col.toArray(new Channel[col.size()]);
+            for (Channel channel : channelList) {
+                channel.close();
+            }
+            /* MODIFIED-END by zhangjie,BUG-10277814*/
         }
     }
 
@@ -643,6 +727,11 @@ public class Terminal {
                 sw1 = rsp[rsp.length - 2] & 0xFF;
                 sw2 = rsp[rsp.length - 1] & 0xFF;
             } while (sw1 == 0x61);
+        /* MODIFIED-BEGIN by zhangjie, 2020-12-14,BUG-10277814*/
+        } else if ((sw1 == 0x65) && (sw2 == 0x15)) {
+            Log.e(mTag, "Secure Element write failed, Nfc in use");
+            throw new IOException("Secure Element write failed, Nfc in use");
+            /* MODIFIED-END by zhangjie,BUG-10277814*/
         }
         return rsp;
     }
@@ -664,6 +753,26 @@ public class Terminal {
         }
         return rsp;
     }
+
+    /* MODIFIED-BEGIN by zhangjie, 2020-12-14,BUG-10277814*/
+    private byte[] nxpEseHalIoctlInternal(long ioctlType, byte[] ioctlData) throws IOException {
+        ArrayList<Byte> ioctlResponse;
+        try {
+            ioctlResponse = mNxpEseHal.ioctl(ioctlType, byteArrayToArrayList(ioctlData));
+        } catch (RemoteException e) {
+            throw new IOException(e.getMessage());
+        }
+        if (ioctlResponse.isEmpty()) {
+            throw new IOException("Error in transmit()");
+        }
+        byte[] rsp = arrayListToByteArray(ioctlResponse);
+        if (DEBUG) {
+            Log.i(mTag, "Sent : " + ByteArrayConverter.byteArrayToHexString(ioctlData));
+            Log.i(mTag, "Received : " + ByteArrayConverter.byteArrayToHexString(rsp));
+        }
+        return rsp;
+    }
+    /* MODIFIED-END by zhangjie,BUG-10277814*/
 
     /**
      * Checks if the application is authorized to receive the transaction event.
@@ -887,6 +996,7 @@ public class Terminal {
         if (mAccessControlEnforcer != null) {
             mAccessControlEnforcer.dump(writer);
         }
+
     }
 
     // Implementation of the SecureElement Reader interface according to OMAPI.
@@ -926,8 +1036,27 @@ public class Terminal {
             if (session == null) {
                 throw new NullPointerException("session is null");
             }
-            mSessions.remove(session);
+            /* MODIFIED-BEGIN by zhangjie, 2020-12-14,BUG-10277814*/
+            if(mName.equals("eSE1")) {
+                synchronized (mLock) {
+                    String callingPackageName = mService.getPackageManager().getNameForUid(
+                            Binder.getCallingUid());
+                    String hash = getPublicKeySHA1(callingPackageName);
+                    if (hash == null) {
+                        throw new NullPointerException("hash is null");
+                    }
+                    try {
+                        Log.i(mTag, "removeSession(): Package Name:" + callingPackageName + " SHA:" + hash);
+                        nxpEseHalIoctlInternal(HAL_ESE_IOCTL_OMAPI_RELEASE_ESE_SESSION, hexString2ByteArray(hash));
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                }
+            }
+
             synchronized (mLock) {
+                mSessions.remove(session);
+                /* MODIFIED-END by zhangjie,BUG-10277814*/
                 if (mSessions.size() == 0) {
                     mDefaultApplicationSelectedOnBasicChannel = true;
                 }
@@ -940,8 +1069,29 @@ public class Terminal {
                 throw new ServiceSpecificException(SEService.IO_ERROR,
                         "Secure Element is not present.");
             }
-
             synchronized (mLock) {
+                /* MODIFIED-BEGIN by zhangjie, 2020-12-14,BUG-10277814*/
+                if(mName.equals("eSE1")) {
+                    String callingPackageName = mService.getPackageManager().getNameForUid(
+                            Binder.getCallingUid());
+                    String hash = getPublicKeySHA1(callingPackageName);
+                    if (hash == null) {
+                        return null;
+                    }
+                    byte[] rsp = new byte[]{ (byte)(256) };
+                    try {
+                        Log.i(mTag, "openSession(): Package Name:" + callingPackageName + " SHA:" + hash);
+                        rsp = nxpEseHalIoctlInternal(HAL_ESE_IOCTL_OMAPI_TRY_GET_ESE_SESSION, hexString2ByteArray(hash));
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                    if((rsp[8] == 0x3A) && (rsp[9] == 0x00)) {
+                        throw new ServiceSpecificException(NFC_IN_USE,
+                                "Secure Element session can not be established, Nfc in use.");
+                    }
+                }
+                /* MODIFIED-END by zhangjie,BUG-10277814*/
+
                 SecureElementSession session = mService.new SecureElementSession(this);
                 mSessions.add(session);
                 return session;
@@ -956,5 +1106,68 @@ public class Terminal {
         public boolean reset() {
             return Terminal.this.reset();
         }
+
+        /* MODIFIED-BEGIN by zhangjie, 2020-12-14,BUG-10277814*/
+        private String getPublicKeySHA1(String pkg) {
+            PackageManager pm = mContext.getPackageManager();
+            PackageInfo packageInfo = null;
+            try {
+                packageInfo = pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES);
+            } catch (PackageManager.NameNotFoundException e) {
+                e.printStackTrace();
+            }
+            Signature[] signatures = packageInfo.signatures;
+            byte[] cert = signatures[0].toByteArray();
+            InputStream input = new ByteArrayInputStream(cert);
+            CertificateFactory certfact = null;
+            try {
+                certfact = CertificateFactory.getInstance("X509");
+            } catch (CertificateException e) {
+                e.printStackTrace();
+            }
+            X509Certificate x509cert = null;
+            try {
+                x509cert = (X509Certificate) certfact.generateCertificate(input);
+            } catch (CertificateException e) {
+                e.printStackTrace();
+            }
+            String hexSHA1 = null;
+            try {
+                MessageDigest md = MessageDigest.getInstance("SHA1");
+                if (x509cert == null) {
+                    return null;
+                }
+                byte[] publicKey = md.digest(x509cert.getEncoded());
+                hexSHA1 = byteArray2HexString(publicKey);
+            } catch (NoSuchAlgorithmException e1) {
+                e1.printStackTrace();
+            } catch (CertificateEncodingException e) {
+                e.printStackTrace();
+            }
+            return hexSHA1;
+        }
+
+        public String byteArray2HexString(byte[] arr) {
+            StringBuilder str = new StringBuilder(arr.length * 2);
+            for (int i = 0; i < arr.length; i++) {
+                String h = Integer.toHexString(arr[i]);
+                int l = h.length();
+                if (l == 1) h = "0" + h;
+                if (l > 2) h = h.substring(l - 2, l);
+                str.append(h.toUpperCase());
+            }
+            return str.toString();
+        }
+
+        public byte[] hexString2ByteArray(String s) {
+            int len = s.length();
+            byte[] data = new byte[len / 2];
+            for (int i = 0; i < len; i += 2) {
+                data[i / 2] = (byte) ((Character.digit(s.charAt(i), 16) << 4)
+                                     + Character.digit(s.charAt(i+1), 16));
+            }
+            return data;
+        }
+        /* MODIFIED-END by zhangjie,BUG-10277814*/
     }
 }
