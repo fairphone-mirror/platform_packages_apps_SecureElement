@@ -129,7 +129,11 @@ public class DERParser {
             // Remove padding
             while (++mDERIndex < mDERSize) {
                 if (mDERBuffer[mDERIndex] != ASN1.TAG_Padding) {
-                    throw new PKCS15Exception("[Parser] Incorrect file format");
+                    // BEGIN TCT-ROM-1.0 Modified by binjian.tu on 2018/10/26
+                    //throw new PKCS15Exception("[Parser] Incorrect file format");
+                    Log.e(mTag, mDERBuffer[mDERIndex] + "is not equal with TAG_Padding!"); //throw new PKCS15Exception("[Parser] Incorrect file format");
+                    // END TCT-ROM-1.0 Modified by binjian.tu on 2018/10/26
+                    return false;
                 }
             }
             return true;

@@ -1,5 +1,5 @@
 genrule {
-    name: "Aospstatslog-secure-element-java-gen",
+    name: "statslog-secure-element-java-gen",
     tools: ["stats-log-api-gen"],
     cmd: "$(location stats-log-api-gen) --java $(out) --module secure_element"
         + " --javaPackage com.android.se --javaClass SecureElementStatsLog",
@@ -7,7 +7,7 @@ genrule {
 }
 
 android_app {
-    name: "AospSecureElement",
+    name: "SecureElement",
     srcs: [
         "src/**/*.java",
         ":statslog-secure-element-java-gen",
@@ -16,8 +16,7 @@ android_app {
     certificate: "platform",
     static_libs: ["android.hardware.secure_element-V1.0-java",
                   "android.hardware.secure_element-V1.1-java",
-                  "android.hardware.secure_element-V1.2-java",
-                  "vendor.nxp.nxpese-V1.0-java"],
+                  "android.hardware.secure_element-V1.2-java"],
     optimize: {
         enabled: false,
     },

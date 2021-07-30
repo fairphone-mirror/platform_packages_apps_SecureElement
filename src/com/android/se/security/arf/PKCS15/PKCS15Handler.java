@@ -47,6 +47,10 @@ import com.android.se.security.arf.SecureElementException;
 
 import java.io.IOException;
 import java.security.AccessControlException;
+// BEGIN TCT-ROM-1.0 Added by binjian.tu on 2018/10/26
+import com.android.se.utility.ExecutorPoolCenter;
+import com.android.se.internal.ByteArrayConverter;
+// END TCT-ROM-1.0 Added by binjian.tu on 2018/10/26
 import java.security.cert.CertificateException;
 import java.util.MissingResourceException;
 import java.util.NoSuchElementException;
@@ -77,6 +81,7 @@ public class PKCS15Handler {
     private EFACRules mACRulesObject = null;
     private byte[] mPkcs15Path = null;
     private byte[] mACMainPath = null;
+    EFTCF TCFObject = null; //TCT-ROM added by jianhao.zeng for XR7723623 on 2019/07/29 merge from ROM2.0
     private boolean mACMFfound = true;
 
     /**
@@ -104,6 +109,12 @@ public class PKCS15Handler {
             mACMFfound = true;
         } catch (IOException e) {
             // IOException must be propagated to the access control enforcer.
+            // BEGIN TCT-ROM-1.0 Added by binjian.tu on 2018/10/26
+            Log.e(mTag, "ACMF Not found:" + e.getLocalizedMessage());
+            mACMainObject = null;
+            mSEHandle.resetAccessRules();
+            mACMFfound = false;
+            // END TCT-ROM-1.0 Added by binjian.tu on 2018/10/26
             throw e;
         } catch (Exception e) {
             Log.i(mTag, "ACMF Not found !");
@@ -128,6 +139,10 @@ public class PKCS15Handler {
                 mACRulesObject.analyseFile(ACRulesPath);
             } catch (IOException e) {
                 // IOException must be propagated to the access control enforcer.
+                // BEGIN TCT-ROM-1.0 Added by binjian.tu on 2018/10/26
+                Log.e(mTag, "Exception: clear access rule cache and refresh tag:" + e.getMessage());
+                mSEHandle.resetAccessRules();
+                // END TCT-ROM-1.0 Added by binjian.tu on 2018/10/26
                 throw e;
             } catch (Exception e) {
                 Log.i(mTag, "Exception: clear access rule cache and refresh tag");
@@ -168,6 +183,32 @@ public class PKCS15Handler {
                     acMainPath = DODFObject.analyseFile(DODFPath);
 
                     mACMainPath = acMainPath;
+                    // BEGIN TCT-ROM-1.0 Added by binjian.tu on 2018/10/26
+                    // #2151889, #4297597
+                    byte[] efcdf_path = ODFObject.getCDFPath();
+                    Log.d(mTag, String.format("get EFCDF path, efcdf_path=%s, acMainPath=%s",
+                            ByteArrayConverter.byteArrayToHexString(efcdf_path),
+                            ByteArrayConverter.byteArrayToHexString(mACMainPath)));
+
+                    EFCDF CDFObject = new EFCDF(mSEHandle);
+                    //CDFObject.setCDFPath(efcdf_path); TS27 5.3.2.1
+                    try {
+                        //if (CDFObject.checkCDF()) {
+                        if (CDFObject.checkCDF(efcdf_path)) { // TS27 5.3.2.1
+                            TCFObject = new EFTCF(mSEHandle);
+                            byte[] tcfpath = CDFObject.getTCFPath();
+                            Log.d(mTag, "get EFTCF path, tcfpath = " + ByteArrayConverter.byteArrayToHexString(tcfpath));
+                            TCFObject.setTCFPath(tcfpath);
+                            Log.d(mTag, "tcfpath analyseFile");
+                            TCFObject.analyseFile(CDFObject.returnCouples(), CDFObject.returnCerts());
+                            //CertifList = TCFObject.analyseFile();
+                            //mX509found = true;
+                        }
+                    } catch (CertificateException e) {
+                        e.printStackTrace();
+                        Log.e(mTag, "skip CDFObject.checkCDF()!");
+                    }
+                    // END TCT-ROM-1.0 Added by binjian.tu on 2018/10/26
                 } else {
                     if (mPkcs15Path != null) {
                         acMainPath = new byte[mPkcs15Path.length + mACMainPath.length];
@@ -245,21 +286,25 @@ public class PKCS15Handler {
      *
      * @return false if access rules where not read due to constant refresh tag.
      */
-    public synchronized boolean loadAccessControlRules(String secureElement) throws IOException,
+    // BEGIN TCT-ROM-1.0 Modified by binjian.tu on 2018/10/26 @deadlock
+    public /*synchronized*/ boolean loadAccessControlRules(String secureElement) throws IOException,
             MissingResourceException, NoSuchElementException {
-        mSELabel = secureElement;
-        Log.i(mTag, "- Loading " + mSELabel + " rules...");
-        try {
-            initACEntryPoint();
-            return updateACRules();
-        } catch (IOException | MissingResourceException | NoSuchElementException e) {
-            throw e;
-        } catch (Exception e) {
-            Log.e(mTag, mSELabel + " rules not correctly initialized! " + e.getLocalizedMessage());
-            throw new AccessControlException(e.getLocalizedMessage());
-        } finally {
-            // Close previously opened channel
-            if (mArfChannel != null) mSEHandle.closeArfChannel();
+        synchronized (ExecutorPoolCenter.getInstance().getLock()) {
+            mSELabel = secureElement;
+            Log.i(mTag, "- Loading " + mSELabel + " rules...");
+            try {
+                initACEntryPoint();
+                return updateACRules();
+            } catch (IOException | MissingResourceException | NoSuchElementException e) {
+                throw e;
+            } catch (Exception e) {
+                Log.e(mTag, mSELabel + " rules not correctly initialized! " + e.getLocalizedMessage());
+                throw new AccessControlException(e.getLocalizedMessage());
+            } finally {
+                // Close previously opened channel
+                if (mArfChannel != null) mSEHandle.closeArfChannel();
+            }
         }
+    // END TCT-ROM-1.0 Modified by binjian.tu on 2018/10/26 @deadlock
     }
 }
