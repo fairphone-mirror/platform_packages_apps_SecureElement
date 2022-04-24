@@ -105,6 +105,9 @@ public class AID_REF_DO extends BerTlv {
      */
     @Override
     public void interpret() throws ParserException {
+
+        mAid = null; // MODIFIED by zhangjie, 2020-12-14,BUG-10277814
+
         byte[] data = getRawData();
         int index = getValueIndex();
 
